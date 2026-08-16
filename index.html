@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4d6bfe">
+<title>中英翻译官</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%90%3C/text%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#f2f4f8;color:#1f2329;min-height:100vh;padding:16px;display:flex;justify-content:center}
+main{width:100%;max-width:760px}
+header{text-align:center;padding:20px 0 12px}
+h1{font-size:26px;letter-spacing:1px}
+.sub{color:#8a919f;font-size:13px;margin-top:6px;line-height:1.7}
+#dl{display:none;margin-top:10px}
+#dl a{color:#4d6bfe;font-size:14px;text-decoration:none}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05);margin-bottom:12px}
+label{display:block;font-size:13px;color:#5a6270;margin-bottom:6px}
+.key-row{display:flex;gap:8px}
+.key-row input{flex:1;min-width:0}
+input,select,textarea{width:100%;border:1px solid #dfe3ea;border-radius:10px;padding:10px 12px;font-size:16px;font-family:inherit;background:#fbfcfe;color:#1f2329}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#4d6bfe;background:#fff}
+button{cursor:pointer;border:none;border-radius:10px;font-size:15px;font-family:inherit}
+button:active{transform:scale(.98)}
+.mini{background:#eef1f6;color:#3a4150;padding:10px 14px;white-space:nowrap}
+.model-row{margin-top:12px}
+.direction{display:flex;gap:8px}
+.direction button{flex:1;background:#eef1f6;color:#3a4150;padding:11px 0}
+.direction button.active{background:#4d6bfe;color:#fff;font-weight:600}
+textarea{resize:vertical;min-height:130px;line-height:1.6}
+.primary{width:100%;background:#4d6bfe;color:#fff;font-size:16px;font-weight:600;padding:13px 0;margin-top:12px}
+.primary:disabled{background:#9fb2ff;cursor:not-allowed}
+.out-head{display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px}
+.out-head span{font-size:13px;color:#5a6270}
+.out-head button{background:transparent;color:#4d6bfe;font-size:14px;padding:4px 8px}
+#output{min-height:110px;background:#f7f9fc}
+#status{font-size:13px;margin-top:10px;min-height:18px;color:#c0392b;word-break:break-all}
+#status.ok{color:#27ae60}
+footer{text-align:center;color:#a8afbc;font-size:12px;padding:8px 0 24px;line-height:1.8}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>🌐 中英翻译官</h1>
+  <p class="sub">单文件网页 · 直连 DeepSeek 官方接口<br>保存到手机后不需要任何服务器，随时随地用</p>
+  <div id="dl">📥 <a href="index.html" download="fanyi.html">点击下载单文件版，保存到手机</a></div>
+</header>
+
+<section class="card">
+  <label for="apiKey">DeepSeek API Key</label>
+  <div class="key-row">
+    <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off" spellcheck="false">
+    <button class="mini" id="toggleKey" type="button">显示</button>
+    <button class="mini" id="testKey" type="button">测试</button>
+  </div>
+  <div class="model-row">
+    <select id="model">
+      <option value="deepseek-chat">deepseek-chat（快速）</option>
+      <option value="deepseek-reasoner">deepseek-reasoner（深度思考）</option>
+    </select>
+  </div>
+</section>
+
+<section class="card direction">
+  <button data-dir="auto" class="active">自动检测</button>
+  <button data-dir="zh2en">中 → 英</button>
+  <button data-dir="en2zh">英 → 中</button>
+</section>
+
+<section class="card">
+  <label for="input">原文</label>
+  <textarea id="input" placeholder="输入要翻译的内容，Ctrl + Enter 快速翻译"></textarea>
+  <button class="primary" id="translate">翻 译</button>
+  <div class="out-head"><span id="outLabel">译文</span><button id="copy" type="button">复制</button></div>
+  <textarea id="output" readonly placeholder="译文将显示在这里"></textarea>
+  <div id="status"></div>
+</section>
+
+<footer>API Key 只保存在本设备浏览器中 · 不经过任何第三方服务器</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const apiKeyEl = $('apiKey'), modelEl = $('model'), inputEl = $('input'),
+      outputEl = $('output'), statusEl = $('status'), translateBtn = $('translate'),
+      outLabel = $('outLabel');
+let direction = localStorage.getItem('fy_dir') || 'auto';
+
+// 通过服务器访问时显示下载按钮
+if (location.protocol.startsWith('http')) $('dl').style.display = 'block';
+
+apiKeyEl.value = localStorage.getItem('fy_key') || '';
+modelEl.value = localStorage.getItem('fy_model') || 'deepseek-chat';
+apiKeyEl.addEventListener('input', () => localStorage.setItem('fy_key', apiKeyEl.value.trim()));
+modelEl.addEventListener('change', () => localStorage.setItem('fy_model', modelEl.value));
+
+document.querySelectorAll('.direction button').forEach(b => {
+  b.classList.toggle('active', b.dataset.dir === direction);
+  b.addEventListener('click', () => {
+    direction = b.dataset.dir;
+    localStorage.setItem('fy_dir', direction);
+    document.querySelectorAll('.direction button').forEach(x => x.classList.toggle('active', x === b));
+  });
+});
+
+$('toggleKey').addEventListener('click', () => {
+  const t = apiKeyEl.type === 'password' ? 'text' : 'password';
+  apiKeyEl.type = t;
+  $('toggleKey').textContent = t === 'password' ? '显示' : '隐藏';
+});
+
+function detectLang(text){
+  const cjk = (text.match(/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g) || []).length;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  if (cjk === 0 && latin === 0) return 'zh';
+  return cjk >= latin ? 'zh' : 'en';
+}
+
+function systemPrompt(target){
+  if (target === 'zh') return '你是一名专业翻译。请把用户输入的英文翻译成地道、自然、简洁的简体中文。只输出译文本身，不要任何解释、注释、前后缀或引号。保留原文的段落结构与换行。';
+  return 'You are a professional translator. Translate the user\'s Chinese input into natural, idiomatic, concise English. Output only the translation itself, with no explanation, notes, prefix/suffix, or quotes. Keep the original paragraph structure and line breaks.';
+}
+
+function setStatus(msg, ok){
+  statusEl.textContent = msg || '';
+  statusEl.className = ok ? 'ok' : '';
+}
+
+async function requestTranslation(key, model, text, target){
+  const payload = JSON.stringify({ model, text, target });
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 120000); // 最长等待 2 分钟
+  try {
+    const resp = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      signal: ac.signal,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({ model, stream: false, messages: [
+        { role: 'system', content: systemPrompt(target) },
+        { role: 'user', content: text }
+      ]})
+    });
+    if (!resp.ok) {
+      let msg = 'HTTP ' + resp.status;
+      try { const d = await resp.json(); if (d && d.error && d.error.message) msg = d.error.message; } catch(e){}
+      throw new Error(msg);
+    }
+    const data = await resp.json();
+    return (data.choices && data.choices[0] && data.choices[0].message.content || '').trim();
+  } catch (e) {
+    // 直连失败时，若页面来自本机服务器则回退到服务器转发（双保险）
+    if (location.protocol.startsWith('http')) {
+      const resp2 = await fetch('/api/translate', {
+        method: 'POST',
+        signal: ac.signal,
+        headers: { 'Content-Type': 'application/json', 'X-Api-Key': key },
+        body: payload
+      });
+      let data2 = null;
+      try { data2 = await resp2.json(); } catch(err){}
+      if (!resp2.ok) throw new Error((data2 && data2.error) || ('HTTP ' + resp2.status));
+      return (data2 && data2.translation || '').trim();
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function doTranslate(){
+  const key = apiKeyEl.value.trim();
+  const text = inputEl.value.trim();
+  if (!key) { setStatus('请先填写 DeepSeek API Key'); apiKeyEl.focus(); return; }
+  if (!text) { setStatus('请输入要翻译的内容'); inputEl.focus(); return; }
+  let target, label;
+  if (direction === 'auto') {
+    const src = detectLang(text);
+    target = src === 'zh' ? 'en' : 'zh';
+    label = src === 'zh' ? '中 → 英' : '英 → 中';
+  } else {
+    target = direction === 'zh2en' ? 'en' : 'zh';
+    label = direction === 'zh2en' ? '中 → 英' : '英 → 中';
+  }
+  outLabel.textContent = '译文（' + label + '）';
+  translateBtn.disabled = true;
+  translateBtn.textContent = '翻译中…';
+  setStatus('');
+  try {
+    const out = await requestTranslation(key, modelEl.value, text, target);
+    outputEl.value = out;
+    if (!out) setStatus('模型没有返回内容，请重试');
+    else if (window.innerWidth < 640) outputEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    setStatus('翻译失败：' + (e && e.message || e));
+  } finally {
+    translateBtn.disabled = false;
+    translateBtn.textContent = '翻 译';
+  }
+}
+
+translateBtn.addEventListener('click', doTranslate);
+inputEl.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doTranslate(); }
+});
+
+$('copy').addEventListener('click', async () => {
+  const t = outputEl.value;
+  if (!t) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(t);
+    } else {
+      outputEl.focus(); outputEl.select(); document.execCommand('copy');
+    }
+    setStatus('已复制到剪贴板', true);
+  } catch(e) {
+    setStatus('复制失败，请长按译文手动复制');
+  }
+});
+
+$('testKey').addEventListener('click', async () => {
+  const key = apiKeyEl.value.trim();
+  if (!key) { setStatus('请先填写 API Key'); return; }
+  $('testKey').textContent = '测试中…';
+  $('testKey').disabled = true;
+  setStatus('');
+  try {
+    await requestTranslation(key, 'deepseek-chat', '你好', 'en');
+    setStatus('连接成功，API Key 可用', true);
+  } catch (e) {
+    setStatus('连接失败：' + (e && e.message || e));
+  } finally {
+    $('testKey').textContent = '测试';
+    $('testKey').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
